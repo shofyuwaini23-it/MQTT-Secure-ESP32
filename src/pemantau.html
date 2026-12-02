@@ -1,0 +1,361 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 Pixel Control</title>
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 25px;
+      background: #080b12;
+      color: #f3f6ff;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      max-width: 850px;
+      margin: auto;
+    }
+
+    h1 {
+      text-align: center;
+      letter-spacing: 2px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #9aa8c3;
+      margin-bottom: 25px;
+    }
+
+    .status {
+      text-align: center;
+      padding: 12px;
+      margin-bottom: 20px;
+      border: 1px solid #29354a;
+      border-radius: 10px;
+      background: #111827;
+    }
+
+    .connected {
+      color: #4ade80;
+    }
+
+    .disconnected {
+      color: #fb7185;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .card {
+      background: #111827;
+      border: 1px solid #29354a;
+      border-radius: 14px;
+      padding: 18px 8px;
+      text-align: center;
+    }
+
+    .icon {
+      font-size: 45px;
+      margin-bottom: 12px;
+    }
+
+    .card h3 {
+      font-size: 14px;
+      margin: 8px 0;
+    }
+
+    .value {
+      font-size: 23px;
+      font-weight: bold;
+      margin: 10px 0;
+    }
+
+    .description {
+      color: #9aa8c3;
+      font-size: 12px;
+    }
+
+    .section {
+      margin-top: 24px;
+      background: #111827;
+      border: 1px solid #29354a;
+      padding: 20px;
+      border-radius: 14px;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 15px;
+    }
+
+    button {
+      padding: 14px 10px;
+      border: 1px solid #34445f;
+      border-radius: 10px;
+      background: #1c2940;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #304361;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .petir {
+      color: #facc15;
+    }
+
+    .kunci {
+      color: #22d3ee;
+    }
+
+    .ghost {
+      color: #e2e8f0;
+    }
+
+    #log {
+      color: #a8b5cc;
+      font-size: 12px;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 500px) {
+      body {
+        padding: 14px;
+      }
+
+      .cards {
+        grid-template-columns: 1fr;
+      }
+
+      .buttons {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>PIXEL CONTROL</h1>
+    <p class="subtitle">ESP32 · KY-037 · PIR · MAX7219</p>
+
+    <div class="status">
+      Status MQTT:
+      <strong id="mqttStatus" class="disconnected">
+        Menghubungkan...
+      </strong>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="icon petir">⚡</div>
+        <h3>DETEKSI SUARA</h3>
+        <div class="value" id="soundCount">0</div>
+        <div class="description" id="soundStatus">
+          Menunggu suara
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="icon kunci">🔑</div>
+        <h3>SENSOR GERAK</h3>
+        <div class="value" id="pirStatus">--</div>
+        <div class="description">PIR HC-SR501</div>
+      </div>
+
+      <div class="card">
+        <div class="icon ghost">👻</div>
+        <h3>IKON LED MATRIX</h3>
+        <div class="value" id="currentIcon">PETIR</div>
+        <div class="description">MAX7219 · 8×8</div>
+      </div>
+    </div>
+
+    <section class="section">
+      <h2>Kontrol LED Matrix</h2>
+      <p class="description">
+        Pilih ikon untuk ditampilkan pada LED Matrix ESP32.
+      </p>
+
+      <div class="buttons">
+        <button onclick="pilihIkon('PETIR')">
+          ⚡ PETIR
+        </button>
+
+        <button onclick="pilihIkon('KUNCI')">
+          🔑 KUNCI
+        </button>
+
+        <button onclick="pilihIkon('GHOST')">
+          👻 GHOST SERAM
+        </button>
+
+        <button onclick="pilihIkon('OFF')">
+          MATIKAN LED
+        </button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Log MQTT</h2>
+      <div id="log">Menunggu koneksi...</div>
+    </section>
+  </main>
+
+  <script>
+    // Harus sama dengan topik pada kode ESP32
+    const TOPIC_SUARA =
+      "polibatam/if316/3312501040/suara";
+
+    const TOPIC_LED =
+      "polibatam/if316/3312501031/led";
+
+    const TOPIC_PIR =
+      "polibatam/if316/3312501040/pir";
+
+    const statusMQTT = document.getElementById("mqttStatus");
+    const soundCount = document.getElementById("soundCount");
+    const soundStatus = document.getElementById("soundStatus");
+    const pirStatus = document.getElementById("pirStatus");
+    const currentIcon = document.getElementById("currentIcon");
+    const logElement = document.getElementById("log");
+
+    function tambahLog(pesan) {
+      const waktu = new Date().toLocaleTimeString();
+
+      const baris = document.createElement("div");
+      baris.textContent = `[${waktu}] ${pesan}`;
+
+      logElement.prepend(baris);
+
+      // Batasi log agar halaman tidak terus membesar
+      while (logElement.children.length > 12) {
+        logElement.lastElementChild.remove();
+      }
+    }
+
+    const client = mqtt.connect(
+      "wss://broker.hivemq.com:8884/mqtt",
+      {
+        clientId:
+          "web_pixel_" +
+          Math.random().toString(16).slice(2, 10),
+
+        clean: true,
+        connectTimeout: 10000,
+        reconnectPeriod: 3000
+      }
+    );
+
+    client.on("connect", function () {
+      statusMQTT.textContent = "TERHUBUNG";
+      statusMQTT.className = "connected";
+
+      client.subscribe(
+        [TOPIC_SUARA, TOPIC_PIR],
+        function (err) {
+          if (err) {
+            tambahLog("Gagal subscribe topik.");
+          } else {
+            tambahLog("Berhasil subscribe suara dan PIR.");
+          }
+        }
+      );
+    });
+
+    client.on("reconnect", function () {
+      statusMQTT.textContent = "MENGHUBUNGKAN ULANG";
+      statusMQTT.className = "disconnected";
+    });
+
+    client.on("offline", function () {
+      statusMQTT.textContent = "OFFLINE";
+      statusMQTT.className = "disconnected";
+    });
+
+    client.on("error", function (err) {
+      tambahLog("MQTT error: " + err.message);
+    });
+
+    client.on("message", function (topic, message) {
+      const dataText = message.toString();
+
+      tambahLog(topic + " → " + dataText);
+
+      let data;
+
+      try {
+        data = JSON.parse(dataText);
+      } catch (error) {
+        tambahLog("Format data bukan JSON.");
+        return;
+      }
+
+      if (topic === TOPIC_SUARA) {
+        if (typeof data.jumlah === "number") {
+          soundCount.textContent = data.jumlah;
+        }
+
+        if (data.suara === true) {
+          soundStatus.textContent = "Suara terdeteksi!";
+        } else if (data.suara === false) {
+          soundStatus.textContent = "Menunggu suara";
+        }
+      }
+
+      if (topic === TOPIC_PIR) {
+        pirStatus.textContent =
+          data.gerakan === true
+            ? "TERDETEKSI"
+            : "TIDAK ADA";
+
+        pirStatus.style.color =
+          data.gerakan === true ? "#4ade80" : "#9aa8c3";
+      }
+    });
+
+    function pilihIkon(nama) {
+      if (!client.connected) {
+        alert("MQTT belum terhubung!");
+        return;
+      }
+
+      // Kirim teks perintah yang dipahami ESP32
+      client.publish(TOPIC_LED, nama, { qos: 0 }, function (err) {
+        if (err) {
+          tambahLog("Gagal mengirim perintah.");
+          return;
+        }
+
+        currentIcon.textContent = nama;
+        tambahLog("Perintah ikon dikirim: " + nama);
+      });
+    }
+  </script>
+</body>
+</html>
