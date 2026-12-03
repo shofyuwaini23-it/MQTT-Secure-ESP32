@@ -1,7 +1,7 @@
 #ifndef SECRETS_H
 #define SECRETS_H
 
-#define MQTT_USER "user1"
-#define MQTT_PASSWORD "mqttsecure"
+#define MQTT_USER "your_mqtt_username"
+#define MQTT_PASSWORD "your_mqtt_password"
 
 #endif

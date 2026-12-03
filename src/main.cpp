@@ -10,7 +10,7 @@ const char* WIFI_SSID = "Polibatam TA L10";
 const char* WIFI_PASS = "";
 
 // ================= MQTT =================
-const char* MQTT_SERVER = "192.168.18.20";
+const char* MQTT_SERVER = "10.127.75.85";
 const int MQTT_PORT = 1883;
 
 const char* TOPIC_SUARA =
